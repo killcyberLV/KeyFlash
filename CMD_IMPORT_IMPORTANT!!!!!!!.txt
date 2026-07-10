@@ -1,0 +1,3 @@
+go to CMD and type this line for it to work
+
+pip install pynput
