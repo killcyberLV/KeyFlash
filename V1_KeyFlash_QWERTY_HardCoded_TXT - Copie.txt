@@ -1,0 +1,440 @@
+import tkinter as tk
+from pynput import keyboard, mouse
+
+# ==========================================================
+# SETTINGS
+# ==========================================================
+
+WIDTH = 1100
+HEIGHT = 420
+
+KEY_COLOR = "#151515"
+ACTIVE_COLOR = "#00FF99"
+TEXT_COLOR = "#EEEEEE"
+BACKGROUND_COLOR = "#050505"
+
+# ==========================================================
+# WINDOW
+# ==========================================================
+
+root = tk.Tk()
+root.title("KeysFlash")
+root.geometry(f"{WIDTH}x{HEIGHT}")
+root.configure(bg=BACKGROUND_COLOR)
+root.attributes("-topmost", True)
+
+# ==========================================================
+# CANVAS
+# ==========================================================
+
+canvas = tk.Canvas(
+    root,
+    width=WIDTH,
+    height=HEIGHT,
+    bg=BACKGROUND_COLOR,
+    highlightthickness=0
+)
+canvas.pack()
+
+# ==========================================================
+# STORAGE
+# ==========================================================
+
+keys = {}
+
+scroll_value = 0
+
+scroll_u_text = None
+scroll_d_text = None
+
+# ==========================================================
+# DRAW KEY
+# ==========================================================
+
+def create_key(name, x, y, w=55, h=45):
+    rect = canvas.create_rectangle(
+        x,
+        y,
+        x + w,
+        y + h,
+        fill=KEY_COLOR,
+        outline="#333333",
+        width=2
+    )
+
+    text = canvas.create_text(
+        x + w / 2,
+        y + h / 2,
+        text=name,
+        fill=TEXT_COLOR,
+        font=("Segoe UI", 13, "bold")
+    )
+
+    keys[name] = (rect, text)
+    return rect, text
+
+# ==========================================================
+# KEY COLORS
+# ==========================================================
+
+def press(name):
+    if name in keys:
+        canvas.itemconfig(
+            keys[name][0],
+            fill=ACTIVE_COLOR
+        )
+
+
+def release(name):
+    if name in keys:
+        canvas.itemconfig(
+            keys[name][0],
+            fill=KEY_COLOR
+        )
+
+# ==========================================================
+# KEYBOARD LAYOUT
+# ==========================================================
+
+layout = [
+    (30,  ["ESC", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]),
+    (90,  ["TAB", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"]),
+    (150, ["CTRL", "A", "S", "D", "F", "G", "H", "J", "K", "L"]),
+    (210, ["SHIFT", "Z", "X", "C", "V", "B", "N", "M", ",", ".", "/"]),
+    (270, ["ALT", "SPACE", "ENTER", "BACKSPACE"]),
+]
+
+for y, row in layout:
+    x = 10
+
+    for key in row:
+        width = 80 if len(key) > 3 else 55
+
+        create_key(
+            key,
+            x,
+            y,
+            width,
+            45
+        )
+
+        x += width + 8
+
+# ==========================================================
+# BOTTOM ROW
+# ==========================================================
+
+create_key("ENTER", 30, 330, 80, 45)
+create_key("LCTRL", 120, 330, 70, 45)
+create_key("ALTGR", 200, 330, 70, 45)
+create_key("BACKSPACE", 280, 330, 95, 45)
+
+# Space bar
+create_key("SPACE", 380, 330, 320, 45)
+# ==========================================================
+# MOUSE LAYOUT
+# ==========================================================
+
+mouse_layout = [
+    ("RIGHT CLICK", 740, 40),
+    ("LEFT CLICK", 980, 40),
+    ("SCROLL U", 860, 40),
+    ("SCROLL C", 860, 100),
+    ("XBUTTON 1", 740, 100),
+    ("XBUTTON 2", 740, 160),
+    ("SCROLL D", 860, 160),
+]
+
+for name, x, y in mouse_layout:
+    create_key(name, x, y, 110, 45)
+
+# Store references to the scroll text
+for name, (rect, text) in keys.items():
+    if name == "SCROLL U":
+        scroll_u_text = text
+    elif name == "SCROLL D":
+        scroll_d_text = text
+
+# ==========================================================
+# SCROLL HANDLING
+# ==========================================================
+
+def on_scroll(x, y, dx, dy):
+    global scroll_value
+
+    if dy == 0:
+        return
+
+    scroll_value += dy
+
+    if dy > 0:
+        press("SCROLL U")
+        root.after(120, lambda: release("SCROLL U"))
+
+        if scroll_u_text:
+            canvas.itemconfig(
+                scroll_u_text,
+                text=str(scroll_value)
+            )
+
+    else:
+        press("SCROLL D")
+        root.after(120, lambda: release("SCROLL D"))
+
+        if scroll_d_text:
+            canvas.itemconfig(
+                scroll_d_text,
+                text=str(abs(scroll_value))
+            )
+
+# ==========================================================
+# TRACKBALL
+# ==========================================================
+
+trackball_center_x = 850
+trackball_center_y = 280
+trackball_radius = 65
+dot_radius = 10
+
+canvas.create_oval(
+    trackball_center_x - trackball_radius,
+    trackball_center_y - trackball_radius,
+    trackball_center_x + trackball_radius,
+    trackball_center_y + trackball_radius,
+    fill="#1A1A1A",
+    outline="#444444",
+    width=6,
+)
+
+canvas.create_oval(
+    trackball_center_x - trackball_radius + 12,
+    trackball_center_y - trackball_radius + 12,
+    trackball_center_x + trackball_radius - 12,
+    trackball_center_y + trackball_radius - 12,
+    fill="",
+    outline="#333333",
+    width=3,
+)
+
+dot = canvas.create_oval(
+    trackball_center_x - dot_radius,
+    trackball_center_y - dot_radius,
+    trackball_center_x + dot_radius,
+    trackball_center_y + dot_radius,
+    fill=ACTIVE_COLOR,
+    outline="#FFFFFF",
+    width=2,
+)
+
+current_dot_x = trackball_center_x
+current_dot_y = trackball_center_y
+
+last_mouse_x = None
+last_mouse_y = None
+
+# ==========================================================
+# TRACKBALL MOVEMENT
+# ==========================================================
+
+def on_move(x, y):
+    global last_mouse_x, last_mouse_y
+    global current_dot_x, current_dot_y
+
+    if last_mouse_x is None:
+        last_mouse_x = x
+        last_mouse_y = y
+        return
+
+    dx = x - last_mouse_x
+    dy = y - last_mouse_y
+
+    last_mouse_x = x
+    last_mouse_y = y
+
+    scale = 0.4
+
+    new_x = current_dot_x + dx * scale
+    new_y = current_dot_y + dy * scale
+
+    dx_center = new_x - trackball_center_x
+    dy_center = new_y - trackball_center_y
+
+    distance = (dx_center ** 2 + dy_center ** 2) ** 0.5
+    max_distance = trackball_radius - dot_radius - 5
+
+    if distance > max_distance:
+        factor = max_distance / distance
+
+        new_x = trackball_center_x + dx_center * factor
+        new_y = trackball_center_y + dy_center * factor
+
+    current_dot_x = new_x
+    current_dot_y = new_y
+
+    canvas.coords(
+        dot,
+        new_x - dot_radius,
+        new_y - dot_radius,
+        new_x + dot_radius,
+        new_y + dot_radius,
+    )
+
+# ==========================================================
+# RESET TRACKBALL
+# ==========================================================
+
+def reset_dot():
+    global current_dot_x, current_dot_y
+
+    if (
+        abs(current_dot_x - trackball_center_x) > 2
+        or abs(current_dot_y - trackball_center_y) > 2
+    ):
+        current_dot_x = (
+            current_dot_x * 0.92
+            + trackball_center_x * 0.08
+        )
+
+        current_dot_y = (
+            current_dot_y * 0.92
+            + trackball_center_y * 0.08
+        )
+
+        canvas.coords(
+            dot,
+            current_dot_x - dot_radius,
+            current_dot_y - dot_radius,
+            current_dot_x + dot_radius,
+            current_dot_y + dot_radius,
+        )
+
+    root.after(50, reset_dot)
+    # ==========================================================
+# KEYBOARD INPUT HANDLING
+# ==========================================================
+
+SPECIAL_KEYS = {
+    keyboard.Key.shift: "SHIFT",
+    keyboard.Key.ctrl: "CTRL",
+    keyboard.Key.alt: "ALT",
+    keyboard.Key.enter: "ENTER",
+    keyboard.Key.backspace: "BACKSPACE",
+    keyboard.Key.space: "SPACE",
+}
+
+
+# AZERTY number row mapping
+AZERTY_MAP = {
+    "&": "1",
+    "é": "2",
+    "É": "2",
+    '"': "3",
+    "'": "4",
+    "(": "5",
+    "-": "6",
+    "è": "7",
+    "È": "7",
+    "*": "8",
+    "ç": "9",
+    "Ç": "9",
+    "à": "0",
+    "À": "0",
+}
+
+
+def convert_key(key):
+    """
+    Converts AZERTY characters into the matching visual key.
+    """
+
+    try:
+        char = key.char.upper()
+
+        if char in AZERTY_MAP:
+            return AZERTY_MAP[char]
+
+        return char
+
+    except AttributeError:
+        return None
+
+
+def key_down(key):
+    if key in SPECIAL_KEYS:
+        press(SPECIAL_KEYS[key])
+        return
+
+    converted = convert_key(key)
+
+    if converted:
+        press(converted)
+
+
+def key_up(key):
+    if key in SPECIAL_KEYS:
+        release(SPECIAL_KEYS[key])
+        return
+
+    converted = convert_key(key)
+
+    if converted:
+        release(converted)
+
+
+# ==========================================================
+# MOUSE INPUT HANDLING
+# ==========================================================
+
+def click(x, y, button, pressed):
+
+    if not pressed:
+        return
+
+    mouse_buttons = {
+        mouse.Button.left: "LEFT CLICK",
+        mouse.Button.right: "RIGHT CLICK",
+        mouse.Button.middle: "SCROLL C",
+        mouse.Button.x1: "XBUTTON 2",
+        mouse.Button.x2: "XBUTTON 1",
+    }
+
+    if button in mouse_buttons:
+        name = mouse_buttons[button]
+
+        press(name)
+
+        root.after(
+            100,
+            lambda: release(name)
+        )
+        # ==========================================================
+# START LISTENERS
+# ==========================================================
+
+keyboard_listener = keyboard.Listener(
+    on_press=key_down,
+    on_release=key_up
+)
+
+mouse_listener = mouse.Listener(
+    on_click=click,
+    on_move=on_move,
+    on_scroll=on_scroll
+)
+
+keyboard_listener.start()
+mouse_listener.start()
+
+
+# ==========================================================
+# START ANIMATIONS
+# ==========================================================
+
+reset_dot()
+
+
+# ==========================================================
+# MAIN LOOP
+# ==========================================================
+
+root.mainloop()
